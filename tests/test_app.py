@@ -30,7 +30,7 @@ class TestHealthEndpoint:
         assert response.status_code == 200
 
     def test_returns_ok_status(self, client):
-        data = response = client.get('/api/health').get_json()
+        data = client.get('/api/health').get_json()
         assert data['status'] == 'ok'
 
     def test_response_is_json(self, client):
