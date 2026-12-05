@@ -1,5 +1,122 @@
 // Visualização Geométrica 2D para Subespaços
 
+// Paleta dos vetores — tons terrosos e contidos, usada no canvas e na legenda HTML (#viz-legend).
+const VECTOR_COLORS = [
+    '#b3372a', // tijolo
+    '#1e5c3f', // verde-quadro
+    '#8a6d1b', // ocre
+    '#2f4b7c', // azul-ardósia
+    '#7a4a21', // marrom
+    '#5c5c5c', // grafite
+];
+
+// Algarismos subscritos para os rótulos dos vetores (v₁, v₂, …).
+const SUBSCRIPTS = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+function vectorLabel(n) {
+    return 'v' + String(n).split('').map(d => SUBSCRIPTS[Number(d)] || d).join('');
+}
+
+// Último resultado verificado (para re-renderizar no resize / troca de tema).
+let lastVizState = null;
+// Zoom da visualização: só altera a escala de desenho (1 = 100%).
+let vizZoom = 1;
+const VIZ_ZOOM_MIN = 0.5;
+const VIZ_ZOOM_MAX = 3;
+
+// Cores do desenho conforme o tema atual (claro/escuro).
+function vizColors() {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    return isLight ? {
+        bg: '#fbf9f3',
+        grid: '#e3dcc9',
+        gridMinor: '#efeadd',
+        axis: '#1c1a17',
+        tickText: '#6b6558',
+        axisLabel: '#1c1a17',
+        originText: '#8a8271',
+        pillBg: 'rgba(251, 249, 243, 0.96)',
+        coordText: '#6b6558',
+        legendBg: 'rgba(251, 249, 243, 0.95)',
+        legendBorder: '#d8d2c4',
+        successText: '#2e7d4f',
+        dangerText: '#b3372a'
+    } : {
+        bg: '#1a1812',
+        grid: '#2e2a1e',
+        gridMinor: '#221f18',
+        axis: '#e8e4d8',
+        tickText: '#a39d8a',
+        axisLabel: '#e8e4d8',
+        originText: '#8a8471',
+        pillBg: 'rgba(29, 27, 21, 0.95)',
+        coordText: '#a39d8a',
+        legendBg: 'rgba(29, 27, 21, 0.92)',
+        legendBorder: '#3a362b',
+        successText: '#6fae86',
+        dangerText: '#d4785f'
+    };
+}
+
+// Re-renderiza com o último resultado verificado (resize, zoom, troca de tema).
+function rerenderVisualization() {
+    if (!lastVizState) return;
+    if (typeof currentDimension === 'undefined' || currentDimension !== 2) return;
+    if (document.getElementById('visualization').style.display === 'none') return;
+    visualizeSubspace(lastVizState.vectors, lastVizState.isSubspace, lastVizState.constraint);
+}
+
+function clearVizState() {
+    lastVizState = null;
+    vizZoom = 1;
+    updateVizZoomLabel();
+    const legend = document.getElementById('viz-legend');
+    if (legend) legend.innerHTML = '';
+}
+
+function vizZoomIn() {
+    vizZoom = Math.min(VIZ_ZOOM_MAX, vizZoom * 1.25);
+    updateVizZoomLabel();
+    rerenderVisualization();
+}
+
+function vizZoomOut() {
+    vizZoom = Math.max(VIZ_ZOOM_MIN, vizZoom / 1.25);
+    updateVizZoomLabel();
+    rerenderVisualization();
+}
+
+function vizZoomReset() {
+    vizZoom = 1;
+    updateVizZoomLabel();
+    rerenderVisualization();
+}
+
+function updateVizZoomLabel() {
+    const label = document.getElementById('viz-zoom-label');
+    if (label) label.textContent = `Zoom ${Math.round(vizZoom * 100)}%`;
+}
+
+// Legenda HTML abaixo do canvas, com as mesmas cores do canvas.
+function updateVizLegend(vectors) {
+    const legend = document.getElementById('viz-legend');
+    if (!legend) return;
+    legend.innerHTML = '';
+    vectors.forEach((vector, index) => {
+        if (!vector || vector.length < 2) return;
+        const item = document.createElement('span');
+        item.className = 'viz-legend-item';
+        const dot = document.createElement('span');
+        dot.className = 'viz-legend-dot';
+        dot.style.backgroundColor = VECTOR_COLORS[index % VECTOR_COLORS.length];
+        dot.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('span');
+        text.textContent = `${vectorLabel(index + 1)} (${vector[0].toFixed(1)}, ${vector[1].toFixed(1)})`;
+        item.appendChild(dot);
+        item.appendChild(text);
+        legend.appendChild(item);
+    });
+}
+
 // Polyfill for roundRect (Safari < 16, older browsers)
 if (!CanvasRenderingContext2D.prototype.roundRect) {
     CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
@@ -27,19 +144,32 @@ function visualizeSubspace(vectors, isSubspace, constraint) {
     
     const vizDiv = document.getElementById('visualization');
     vizDiv.style.display = 'block';
+
+    // Guarda o último resultado verificado para re-renderizar no resize.
+    lastVizState = {
+        vectors: vectors.map(v => Array.from(v)),
+        isSubspace: isSubspace,
+        constraint: constraint
+    };
     
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
-    const width = canvas.width;
-    const height = canvas.height;
+    // Tamanho lógico (CSS) × devicePixelRatio: nítido em telas retina.
+    // resizeCanvas() já ajustou canvas.width/height para pixels de dispositivo;
+    // sem ele (primeira renderização), clientWidth/clientHeight dão o tamanho CSS.
+    const width = canvas.clientWidth || canvas.width || 600;
+    const height = canvas.clientHeight || canvas.height || 500;
+    const dpr = (canvas.width && width) ? canvas.width / width : 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const colors = vizColors();
     
     ctx.clearRect(0, 0, width, height);
     
-    // Background — dark
-    ctx.fillStyle = '#0a0a0a';
+    // Background — conforme o tema
+    ctx.fillStyle = colors.bg;
     ctx.fillRect(0, 0, width, height);
     
-    const scale = Math.min(40, Math.floor(Math.min(width, height) / 16));
+    const scale = Math.min(40, Math.floor(Math.min(width, height) / 16)) * vizZoom;
     const originX = width / 2;
     const originY = height / 2;
     
@@ -55,12 +185,30 @@ function visualizeSubspace(vectors, isSubspace, constraint) {
     });
     
     drawLegend(ctx, vectors, isSubspace, width);
+    updateVizLegend(vectors);
     updateVizInfo(vectors, isSubspace, constraint);
 }
 
 function drawGrid(ctx, width, height, originX, originY, scale) {
-    ctx.strokeStyle = '#1a1a1a';
+    const colors = vizColors();
+    // Grade milimetrada: linhas menores bem sutis, linhas principais um pouco mais visíveis.
+    const minor = scale / 2;
+    ctx.strokeStyle = colors.gridMinor;
     ctx.lineWidth = 1;
+    for (let x = originX % minor; x < width; x += minor) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+    }
+    for (let y = originY % minor; y < height; y += minor) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+    }
+
+    ctx.strokeStyle = colors.grid;
     
     for (let x = originX % scale; x < width; x += scale) {
         ctx.beginPath();
@@ -78,8 +226,9 @@ function drawGrid(ctx, width, height, originX, originY, scale) {
 }
 
 function drawAxes(ctx, width, height, originX, originY, scale) {
+    const colors = vizColors();
     // Axes
-    ctx.strokeStyle = '#3a3a3a';
+    ctx.strokeStyle = colors.axis;
     ctx.lineWidth = 1.5;
     
     ctx.beginPath();
@@ -93,8 +242,8 @@ function drawAxes(ctx, width, height, originX, originY, scale) {
     ctx.stroke();
     
     // Tick marks and labels
-    ctx.fillStyle = '#555555';
-    ctx.font = '11px Inter, system-ui, sans-serif';
+    ctx.fillStyle = colors.tickText;
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     
@@ -127,8 +276,8 @@ function drawAxes(ctx, width, height, originX, originY, scale) {
     }
     
     // Axis labels
-    ctx.fillStyle = '#666666';
-    ctx.font = 'bold 13px Inter, system-ui, sans-serif';
+    ctx.fillStyle = colors.axisLabel;
+    ctx.font = 'italic 600 14px Fraunces, Georgia, serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.fillText('x', width - 18, originY - 8);
@@ -137,8 +286,8 @@ function drawAxes(ctx, width, height, originX, originY, scale) {
     ctx.fillText('y', originX + 8, 8);
     
     // Origin
-    ctx.fillStyle = '#444444';
-    ctx.font = '11px Inter, system-ui, sans-serif';
+    ctx.fillStyle = colors.originText;
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
     ctx.fillText('O', originX - 6, originY + 4);
@@ -147,8 +296,9 @@ function drawAxes(ctx, width, height, originX, originY, scale) {
 function drawConstraint(ctx, constraint, originX, originY, scale, width, height, isSubspace) {
     constraint = constraint.toLowerCase().trim();
     
-    const goodColor = 'rgba(16, 185, 129, 0.5)';
-    const badColor = 'rgba(239, 68, 68, 0.4)';
+    const colors = vizColors();
+    const goodColor = colors.successText + '8c';
+    const badColor = colors.dangerText + '73';
     ctx.strokeStyle = isSubspace ? goodColor : badColor;
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 4]);
@@ -216,23 +366,10 @@ function drawVector(ctx, vector, originX, originY, scale, index, isSubspace) {
     const endX = originX + x * scale;
     const endY = originY - y * scale;
     
-    const colors = [
-        '#818cf8', // indigo
-        '#a78bfa', // violet
-        '#f472b6', // pink
-        '#22d3ee', // cyan
-        '#fbbf24', // amber
-        '#34d399', // emerald
-    ];
+    const colors = VECTOR_COLORS;
     const color = colors[index % colors.length];
-    
-    // Shadow (subtle glow for dark bg)
-    ctx.save();
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 0;
-    
-    // Vector line
+
+    // Vector line (sem brilho/sombra)
     ctx.strokeStyle = color;
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
@@ -240,8 +377,7 @@ function drawVector(ctx, vector, originX, originY, scale, index, isSubspace) {
     ctx.moveTo(originX, originY);
     ctx.lineTo(endX, endY);
     ctx.stroke();
-    ctx.restore();
-    
+
     // Arrowhead (filled)
     const angle = Math.atan2(originY - endY, endX - originX);
     const arrowLength = 12;
@@ -268,41 +404,41 @@ function drawVector(ctx, vector, originX, originY, scale, index, isSubspace) {
     ctx.fill();
     
     // Label with background — clamp to canvas bounds
-    const labelText = `v${index + 1}`;
+    const labelText = vectorLabel(index + 1);
     const coordText = `(${x.toFixed(1)}, ${y.toFixed(1)})`;
-    
-    ctx.font = 'bold 12px Inter, system-ui, sans-serif';
+
+    ctx.font = '600 12px "IBM Plex Mono", ui-monospace, monospace';
     const labelWidth = Math.max(ctx.measureText(labelText).width, ctx.measureText(coordText).width) + 12;
     
-    const canvasW = ctx.canvas.width;
-    const canvasH = ctx.canvas.height;
+    // Tamanho lógico (CSS), não pixels de dispositivo (retina).
+    const canvasW = ctx.canvas.clientWidth || ctx.canvas.width;
+    const canvasH = ctx.canvas.clientHeight || ctx.canvas.height;
     let labelX = endX + 12;
     let labelY = endY - 20;
     
     // Keep label inside canvas
     const pillH = 34;
-    const pillR = 6;
     if (labelX + labelWidth + 4 > canvasW) labelX = endX - labelWidth - 16;
     if (labelY - 4 < 0) labelY = 6;
     if (labelY + pillH > canvasH) labelY = canvasH - pillH - 4;
     
-    // Background pill — dark
-    ctx.fillStyle = 'rgba(17, 17, 17, 0.92)';
+    // Background do rótulo — retângulo simples, conforme o tema
+    ctx.fillStyle = vizColors().pillBg;
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(labelX - 4, labelY - 4, labelWidth + 4, pillH, pillR);
+    ctx.roundRect(labelX - 4, labelY - 4, labelWidth + 4, pillH, 2);
     ctx.fill();
     ctx.stroke();
-    
+
     ctx.fillStyle = color;
-    ctx.font = 'bold 12px Inter, system-ui, sans-serif';
+    ctx.font = '600 12px "IBM Plex Mono", ui-monospace, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(labelText, labelX + 2, labelY);
-    
-    ctx.fillStyle = '#888888';
-    ctx.font = '11px Inter, system-ui, sans-serif';
+
+    ctx.fillStyle = vizColors().coordText;
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
     ctx.fillText(coordText, labelX + 2, labelY + 16);
 }
 
@@ -314,19 +450,20 @@ function drawLegend(ctx, vectors, isSubspace, width) {
     const legendH = padding * 2 + lineHeight;
     const legendW = 200;
     
-    ctx.fillStyle = 'rgba(17, 17, 17, 0.88)';
-    ctx.strokeStyle = '#2a2a2a';
+    const colors = vizColors();
+    ctx.fillStyle = colors.legendBg;
+    ctx.strokeStyle = colors.legendBorder;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(legendX, legendY, legendW, legendH, 8);
+    ctx.roundRect(legendX, legendY, legendW, legendH, 2);
     ctx.fill();
     ctx.stroke();
     
-    const statusColor = isSubspace ? '#34d399' : '#f87171';
+    const statusColor = isSubspace ? colors.successText : colors.dangerText;
     const statusText = isSubspace ? '✓ É subespaço' : '✗ Não é subespaço';
-    
+
     ctx.fillStyle = statusColor;
-    ctx.font = 'bold 12px Inter, system-ui, sans-serif';
+    ctx.font = '600 12px "IBM Plex Mono", ui-monospace, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(statusText, legendX + padding, legendY + padding + lineHeight / 2);
@@ -347,7 +484,7 @@ function updateVizInfo(vectors, isSubspace, constraint) {
         parts.push(sep1);
         const constraintInfo = document.createElement('span');
         constraintInfo.textContent = `Restrição: ${constraint}`;
-        constraintInfo.style.fontFamily = "'SF Mono', 'Fira Code', monospace";
+        constraintInfo.style.fontFamily = "'IBM Plex Mono', ui-monospace, monospace";
         constraintInfo.style.fontSize = '0.9em';
         parts.push(constraintInfo);
     }
@@ -357,7 +494,7 @@ function updateVizInfo(vectors, isSubspace, constraint) {
     
     const resultSpan = document.createElement('span');
     resultSpan.style.fontWeight = '600';
-    resultSpan.style.color = isSubspace ? '#10b981' : '#ef4444';
+    resultSpan.style.color = isSubspace ? vizColors().successText : vizColors().dangerText;
     resultSpan.textContent = isSubspace ? '✓ Subespaço válido' : '✗ Não é subespaço';
     parts.push(resultSpan);
     

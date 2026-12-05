@@ -1,33 +1,57 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verificador de Subespaços - ℝⁿ</title>
+    <meta name="color-scheme" content="light dark">
+    <meta name="description" content="Verificador de subespaços vetoriais de ℝⁿ. Ferramenta educacional de Álgebra Linear.">
+    <title>Verificador de Subespaços — ℝⁿ</title>
+    <script>
+        // Aplica o tema antes da renderização para evitar flash: escolha salva
+        // em localStorage tem prioridade; sem escolha, respeita
+        // prefers-color-scheme; o padrão é o tema claro (papel).
+        (function () {
+            try {
+                var saved = localStorage.getItem('subspace-validator-theme');
+                var theme = (saved === 'light' || saved === 'dark') ? saved
+                    : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="static/styles.css">
 </head>
 <body>
     <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
     <div class="container">
-        <header>
-            <h1>🔍 Verificador de Subespaços Vetoriais</h1>
-            <p class="subtitle">Determine se um conjunto é um subespaço de ℝⁿ</p>
-            <span class="badge-info">Álgebra Linear Interativa</span>
+        <header class="masthead">
+            <div class="masthead-top">
+                <p class="masthead-kicker">Álgebra Linear · Ferramenta educacional · ℝⁿ</p>
+                <button id="btn-theme-toggle" class="btn-theme-toggle" type="button" onclick="toggleTheme()" aria-label="Alternar entre tema claro e escuro" aria-pressed="false">
+                    <svg class="theme-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.2"/><path d="M7 1a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
+                    <span class="theme-label">Quadro-negro</span>
+                </button>
+            </div>
+            <h1>Verificador de subespaços vetoriais</h1>
+            <p class="subtitle">Determine se um conjunto é um subespaço de ℝⁿ, verificando as três propriedades, uma a uma.</p>
+            <p class="how-line">Como usar — Escolha a dimensão, adicione os vetores e a restrição, e verifique o resultado. Em ℝ², o conjunto também aparece desenhado.</p>
         </header>
 
         <div class="main-content">
             <!-- Input Section -->
-            <div class="input-section card" id="input-card">
-                <h2><span class="icon" aria-hidden="true">📝</span> Entrada de Dados</h2>
-                
+            <section class="input-section card" id="input-card" aria-labelledby="input-title">
+                <h2 id="input-title"><span class="section-number" aria-hidden="true">01</span> Entrada</h2>
+
                 <div class="form-group">
                     <label for="dimension">
-                        Dimensão do Espaço (n)
-                        <span class="label-help" data-tooltip="Escolha a dimensão do espaço vetorial ℝⁿ">?</span>
+                        Dimensão do espaço (n)
+                        <span class="label-help" tabindex="0" aria-label="Ajuda: escolha a dimensão do espaço vetorial ℝⁿ" data-tooltip="Escolha a dimensão do espaço vetorial ℝⁿ">?</span>
                     </label>
                     <select id="dimension" onchange="updateDimension()">
                         <option value="2" selected>ℝ² — Bidimensional</option>
@@ -39,60 +63,79 @@
                 <div class="form-group">
                     <label for="constraint">
                         Restrição (opcional)
-                        <span class="label-help" data-tooltip="Defina uma equação linear, ex: x + y = 0">?</span>
+                        <span class="label-help" tabindex="0" aria-label="Ajuda: defina uma equação linear, por exemplo x + y = 0" data-tooltip="Defina uma equação linear, ex: x + y = 0">?</span>
                     </label>
                     <input type="text" id="constraint" placeholder="Ex: x + y = 0, y = 2*x, x + y + z = 0">
-                    <small>Deixe vazio para conjunto livre. Use x, y, z, w para variáveis.</small>
+                    <small>Deixe vazio para conjunto livre. Use x, y, z, w para as variáveis.</small>
+                    <div class="constraint-chips" role="group" aria-label="Restrições de exemplo">
+                        <span class="chips-label" aria-hidden="true">Exemplos:</span>
+                        <button type="button" class="chip" data-constraint="y = 2*x" data-dimensions="2,3,4">y = 2*x</button>
+                        <button type="button" class="chip" data-constraint="x + y = 0" data-dimensions="2,3,4">x + y = 0</button>
+                        <button type="button" class="chip" data-constraint="y = x + 1" data-dimensions="2,3,4">y = x + 1</button>
+                        <button type="button" class="chip" data-constraint="x + y + z = 0" data-dimensions="3,4">x + y + z = 0</button>
+                    </div>
                 </div>
 
                 <div class="form-group">
                     <label>
-                        Vetores do Conjunto
-                        <span class="label-help" data-tooltip="Adicione os vetores que pertencem ao conjunto a ser verificado">?</span>
+                        Vetores do conjunto
+                        <span class="label-help" tabindex="0" aria-label="Ajuda: adicione os vetores que pertencem ao conjunto a ser verificado" data-tooltip="Adicione os vetores que pertencem ao conjunto a ser verificado">?</span>
                     </label>
                     <div id="vectors-container">
                         <!-- Dynamic vector inputs -->
                     </div>
-                    <button onclick="addVector()" class="btn-add-vector" type="button">＋ Adicionar Vetor</button>
+                    <button onclick="addVector()" class="btn-add-vector" type="button">+ Adicionar vetor</button>
                 </div>
 
                 <div class="button-group">
-                    <button onclick="verifySubspace()" class="btn btn-primary" id="btn-verify" aria-label="Verificar subespaço">
-                        <span>✓</span> Verificar
-                    </button>
-                    <button onclick="loadRandomExample()" class="btn btn-secondary" id="btn-example" aria-label="Carregar exemplo aleatório">
-                        <span>🎲</span> Exemplo
-                    </button>
-                    <button onclick="clearAll()" class="btn btn-secondary" id="btn-clear" aria-label="Limpar todos os campos">
-                        <span>🗑</span> Limpar
-                    </button>
+                    <button onclick="verifySubspace()" class="btn btn-primary" id="btn-verify" aria-label="Verificar subespaço">Verificar subespaço</button>
+                    <button onclick="loadRandomExample()" class="btn btn-secondary" id="btn-example" aria-label="Carregar exemplo aleatório">Carregar exemplo</button>
+                    <button onclick="clearAll()" class="btn btn-secondary" id="btn-clear" aria-label="Limpar todos os campos">Limpar</button>
                 </div>
-            </div>
+                <p class="form-note">Enter verifica. Ctrl+Enter também. Campos vazios valem 0.</p>
+            </section>
 
             <!-- Results Section -->
-            <div class="results-section card" id="results" style="display: none;" aria-live="polite">
-                <h2><span class="icon" aria-hidden="true">📊</span> Resultados</h2>
-                
-                <div id="summary" class="summary"></div>
-                
-                <div class="steps-container">
-                    <h3>Verificação Passo a Passo</h3>
+            <section class="results-section card" id="results" aria-live="polite" aria-labelledby="results-title">
+                <h2 id="results-title"><span class="section-number" aria-hidden="true">02</span> Resultado</h2>
+
+                <div id="results-empty" class="empty-state" role="status">
+                    <p><strong>Nenhuma verificação ainda.</strong></p>
+                    <p>Preencha os vetores, ajuste a restrição se quiser e clique em <em>Verificar subespaço</em>. Aqui vão aparecer o veredito e a verificação das três propriedades, passo a passo.</p>
+                </div>
+
+                <div id="summary" class="summary" style="display: none;"></div>
+
+                <div class="results-actions">
+                    <button id="btn-copy-result" class="btn btn-secondary" type="button" onclick="copyResults()" aria-label="Copiar resultado da verificação" style="display: none;">Copiar resultado</button>
+                </div>
+
+                <div class="steps-container" style="display: none;">
+                    <h3>Verificação passo a passo</h3>
                     <div id="steps"></div>
                 </div>
-            </div>
+            </section>
         </div>
 
         <!-- Visualization Section (separate row for full width) -->
         <div class="main-content">
-            <div class="visualization-section card" id="visualization" style="display: none;">
-                <h2><span class="icon" aria-hidden="true">📐</span> Visualização Geométrica (2D)</h2>
+            <section class="visualization-section card" id="visualization" style="display: none;" aria-labelledby="viz-title">
+                <h2 id="viz-title"><span class="section-number" aria-hidden="true">03</span> Visualização geométrica (2D)</h2>
+                <div class="viz-controls" role="group" aria-label="Controles de zoom da visualização">
+                    <button id="viz-zoom-out" class="btn-viz-control" type="button" onclick="vizZoomOut()" aria-label="Diminuir zoom">−</button>
+                    <span id="viz-zoom-label" class="viz-zoom-label" aria-live="polite">Zoom 100%</span>
+                    <button id="viz-zoom-in" class="btn-viz-control" type="button" onclick="vizZoomIn()" aria-label="Aumentar zoom">+</button>
+                    <button id="viz-zoom-reset" class="btn-viz-control btn-viz-reset" type="button" onclick="vizZoomReset()" aria-label="Redefinir zoom">Reset</button>
+                </div>
                 <canvas id="canvas" width="600" height="500" aria-label="Gráfico vetorial 2D"></canvas>
+                <div id="viz-legend" class="viz-legend" aria-label="Legenda dos vetores"></div>
                 <div id="viz-info"></div>
-            </div>
+            </section>
         </div>
 
         <footer>
-            <p>Verificador de Subespaços Vetoriais — Ferramenta educacional de Álgebra Linear</p>
+            <p>Verificador de subespaços vetoriais — ferramenta educacional de Álgebra Linear.</p>
+            <p class="footer-note">Um conjunto é subespaço quando contém o vetor zero e é fechado sob adição e multiplicação escalar.</p>
         </footer>
     </div>
 
