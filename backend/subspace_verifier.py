@@ -6,6 +6,8 @@ Verifica se um conjunto é um subespaço de ℝⁿ
 import numpy as np
 from typing import List, Dict, Tuple, Any
 import re
+import ast
+import operator
 
 
 class SubspaceVerifier:
@@ -220,57 +222,97 @@ class SubspaceVerifier:
             return "✗ O conjunto NÃO é um subespaço de ℝⁿ (falha em pelo menos uma propriedade)"
 
 
+_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+    ast.Mod: operator.mod,
+}
+_UNARYOPS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+
+def _validate_expression(node, allowed_names):
+    """Rejeita qualquer nó fora da lista branca (sem eval)."""
+    if isinstance(node, ast.Expression):
+        _validate_expression(node.body, allowed_names)
+    elif isinstance(node, ast.Constant):
+        if not isinstance(node.value, (int, float)) or isinstance(node.value, bool):
+            raise ValueError("Restrição inválida: apenas números são permitidos")
+    elif isinstance(node, ast.Name):
+        if node.id not in allowed_names:
+            raise ValueError(f"Restrição inválida: variável desconhecida '{node.id}'")
+    elif isinstance(node, ast.BinOp) and type(node.op) in _BINOPS:
+        _validate_expression(node.left, allowed_names)
+        _validate_expression(node.right, allowed_names)
+    elif isinstance(node, ast.UnaryOp) and type(node.op) in _UNARYOPS:
+        _validate_expression(node.operand, allowed_names)
+    else:
+        raise ValueError(
+            f"Restrição inválida: expressão não permitida ({type(node).__name__})")
+
+
+def _evaluate_expression(node, variables):
+    """Avalia uma expressão já validada por _validate_expression."""
+    if isinstance(node, ast.Expression):
+        return _evaluate_expression(node.body, variables)
+    if isinstance(node, ast.Constant):
+        return float(node.value)
+    if isinstance(node, ast.Name):
+        return float(variables[node.id])
+    if isinstance(node, ast.BinOp):
+        return _BINOPS[type(node.op)](
+            _evaluate_expression(node.left, variables),
+            _evaluate_expression(node.right, variables))
+    # UnaryOp (único caso restante após a validação)
+    return _UNARYOPS[type(node.op)](_evaluate_expression(node.operand, variables))
+
+
 def create_constraint_function(constraint_str: str, dimension: int):
     """
     Cria função de restrição a partir de string
-    
+
     Args:
         constraint_str: String descrevendo a restrição (ex: "x + y = 0")
         dimension: Dimensão do espaço
-        
+
     Returns:
-        Função que verifica se um vetor satisfaz a restrição
+        Função que verifica se um vetor satisfaz a restrição,
+        ou None se não houver restrição / dimensão fora de 1..4
+
+    Raises:
+        ValueError: se a restrição contiver algo fora da lista branca
+            (números, variáveis x/y/z/w e + - * / ** % com parênteses)
     """
     if not constraint_str or constraint_str.strip() == "":
         return None
-    
-    # Parse constraint string
-    # Example: "x + y = 0" or "x1 + x2 = 0" or "x + y + z = 0"
-    constraint_str = constraint_str.strip().lower()
-    
-    # Replace variable names with array indices
-    var_names = ['x', 'y', 'z', 'w']
-    if dimension <= 4:
-        # Use x, y, z, w notation
-        def check_constraint(v):
-            try:
-                # Create local variables for evaluation
-                local_vars = {}
-                for i, var in enumerate(var_names[:dimension]):
-                    local_vars[var] = v[i]
-                
-                # Parse equation
-                # Note: Using eval() with restricted builtins for simple mathematical expressions
-                # This is acceptable here as: 
-                # 1. Input is from controlled UI (not arbitrary user input)
-                # 2. Builtins are disabled, limiting available functions
-                # 3. Only simple arithmetic operations are expected
-                if '=' in constraint_str:
-                    left, right = constraint_str.split('=')
-                    left_val = eval(left.strip(), {"__builtins__": {}}, local_vars)
-                    right_val = eval(right.strip(), {"__builtins__": {}}, local_vars)
-                    return abs(left_val - right_val) < 1e-10
-                else:
-                    # Assume it should equal zero
-                    val = eval(constraint_str, {"__builtins__": {}}, local_vars)
-                    return abs(val) < 1e-10
-            except:
-                return True  # If can't parse, assume satisfied
-        
-        return check_constraint
-    
-    return None
 
+    var_names = ['x', 'y', 'z', 'w']
+    if dimension not in (1, 2, 3, 4):
+        return None
+
+    parts = constraint_str.strip().lower().split('=')
+    if len(parts) > 2:
+        raise ValueError("Restrição inválida: use no máximo um sinal de '='")
+
+    allowed = set(var_names[:dimension])
+    try:
+        left = ast.parse(parts[0].strip(), mode='eval')
+        right = ast.parse(parts[1].strip(), mode='eval') if len(parts) == 2 else None
+    except SyntaxError as exc:
+        raise ValueError(f"Restrição inválida: {exc.msg}") from exc
+    _validate_expression(left, allowed)
+    if right is not None:
+        _validate_expression(right, allowed)
+
+    def check_constraint(v):
+        variables = {var_names[i]: v[i] for i in range(dimension)}
+        left_val = _evaluate_expression(left, variables)
+        right_val = _evaluate_expression(right, variables) if right is not None else 0.0
+        return abs(left_val - right_val) < 1e-10
+
+    return check_constraint
 
 def generate_random_example(dimension: int = 2) -> Dict[str, Any]:
     """
