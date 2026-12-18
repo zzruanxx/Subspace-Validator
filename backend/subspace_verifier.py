@@ -308,8 +308,14 @@ def create_constraint_function(constraint_str: str, dimension: int):
 
     def check_constraint(v):
         variables = {var_names[i]: v[i] for i in range(dimension)}
-        left_val = _evaluate_expression(left, variables)
-        right_val = _evaluate_expression(right, variables) if right is not None else 0.0
+        try:
+            left_val = _evaluate_expression(left, variables)
+            right_val = _evaluate_expression(right, variables) if right is not None else 0.0
+        except (ZeroDivisionError, OverflowError):
+            # Restrição indefinida neste vetor (ex.: x/y com y=0, potência
+            # fora do alcance de float): o vetor não satisfaz a restrição,
+            # em vez de derrubar a verificação inteira com exceção.
+            return False
         return abs(left_val - right_val) < 1e-10
 
     return check_constraint

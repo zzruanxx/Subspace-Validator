@@ -33,3 +33,8 @@ def test_empty_and_unsupported_dimension():
 def test_malicious_or_invalid_constraints_are_rejected(payload):
     with pytest.raises(ValueError):
         create_constraint_function(payload, 2)
+
+
+def test_undefined_constraint_returns_false_not_exception():
+    assert create_constraint_function("x/y = 0", 2)([1, 0]) is False
+    assert create_constraint_function("x**100000000 = 0", 2)([2, 0]) is False
